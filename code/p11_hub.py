@@ -104,6 +104,17 @@ def place(kind, job):
     job.extra(weights=f"gmberton/{kind} ResNet18 512", pixel_recall1=r1[1], recall5=float(((qs[0] @ db[0].T).topk(5, 1)[1] == y[:, None]).any(1).float().mean()), database=len(ids), queries=len(qi), repeat_diff=rep, data="KITTI Object, synthetic query change"); return r1[0], r1[1] + .05, rep
 
 
+def fine_matching(self, f0, f1, kp, scale):
+    """Replaces EfficientLoFTRForKeypointMatching._fine_matching. The library (4.57, 5.27) added a batch axis but kept the axis numbers of the authors'
+    code: the softmax runs over the key points instead of the window and the offset is always that of window cell 0, so points stay on the 8-pixel
+    grid. Here the axes follow the authors' formulas (dual softmax over both windows, arg-max offset, 3x3 expectation)."""
+    B, N, WW, D = f0.shape; W = int(round(WW ** .5)); d = self.config.fine_matching_slice_dim; a0, b0 = f0.split(D - d, -1); a1, b1 = f1.split(D - d, -1); c = a0 @ a1.transpose(-1, -2) / a0.shape[-1]; c = c.softmax(2) * c.softmax(3); c = c.view(B, N, WW, W + 2, W + 2)[..., 1:-1, 1:-1].reshape(B, N, -1); i = c.argmax(-1); l, r = i // WW, i % WW
+    off = lambda j: torch.stack([j % W, j // W], -1).to(f0.dtype) - W // 2 + .5; k0, k1 = kp[:, 0] + off(l) * scale, kp[:, 1] + off(r) * scale
+    e = (b0 @ b1.transpose(-1, -2) / d ** .5).view(B, N, WW, W + 2, W + 2); t = torch.arange(-1, 2, device=f0.device); b, n = torch.arange(B, device=f0.device)[:, None, None, None], torch.arange(N, device=f0.device)[None, :, None, None]
+    h = e[b, n, l[..., None, None], (r // W)[..., None, None] + t[None, None, :, None], (r % W)[..., None, None] + t[None, None, None, :]].flatten(2).div(self.config.fine_matching_regress_temperature).softmax(-1).view(B, N, 3, 3); u = torch.stack([(h.sum(2) * t).sum(-1), (h.sum(3) * t).sum(-1)], -1)
+    return torch.stack([k0, k1 + u * scale], 1)
+
+
 def eloftr(job):
     import transformers as T
     from PIL import Image
@@ -113,7 +124,7 @@ def eloftr(job):
     def aligned(self, scores):                  # the library returns image-0 points indexed by image-1 cells and image-1 points indexed by image-0 cells,
         i, sc = org(self, scores); to1, s1 = i[:, 1], sc[:, 1]; me = torch.arange(to1.shape[1], device=to1.device)[None].expand_as(to1)   # so slot n of the two lists is not one match;
         return torch.stack([torch.where(to1 > -1, me, -1), to1], 1), torch.stack([s1, s1], 1)                                       # here slot n = (cell n of image 0, its match in image 1)
-    C._get_matches_from_scores = aligned; job.extra(aligned_matches=True)
+    C._get_matches_from_scores = aligned; C._fine_matching = fine_matching; job.extra(aligned_matches=True, fine_stage_axes_corrected=True)
     pc = T.AutoImageProcessor.from_pretrained(HF["eloftr"]); m = C.from_pretrained(HF["eloftr"]).to(dev).eval(); files = sorted(E.SEQ.glob("*.png")); job.extra(transformers=T.__version__, weights=HF["eloftr"])
 
     def run(A, B_):
