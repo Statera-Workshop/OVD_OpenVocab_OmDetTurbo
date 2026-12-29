@@ -1,0 +1,34 @@
+{
+  "model": "ov_omdetturbo_v2",
+  "group": "OVD",
+  "stage": "S-infer",
+  "metric": "mAP50_car_person",
+  "value": 0.7422012727185255,
+  "baseline": null,
+  "criteria": {
+    "metric_min": 0.1
+  },
+  "status": "ok",
+  "reason": "",
+  "start": "2026-12-29 13:21:50",
+  "extra": {
+    "transformers": "4.57.6",
+    "weights": "omlab/omdet-turbo-swin-tiny-hf",
+    "params_m": 115.406806,
+    "ap50_car": 0.878231401871626,
+    "ap50_person": 0.6061711435654251,
+    "images": 200,
+    "gt_car": 558,
+    "gt_person": 97,
+    "repeat_diff": 0.0,
+    "data": "KITTI Object",
+    "seed": 777,
+    "peak_vram_gb": 0.57,
+    "gpu": "NVIDIA GeForce RTX 4070 Laptop GPU"
+  },
+  "first10_loss": null,
+  "last10_loss": null,
+  "steps": 0,
+  "gpu_h": 0.007,
+  "end": "2026-12-29 13:22:14"
+}
